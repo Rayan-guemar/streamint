@@ -6,6 +6,7 @@
 - **Git**
 - **Docker**
 - **Docker Compose**
+- **FFmpeg** (conversion des vidéos)
 
 ---
 
@@ -85,6 +86,16 @@ python manage.py runserver
 - Application : http://127.0.0.1:8000/
 - Administration : http://127.0.0.1:8000/admin/
 
+### 8. Lancer le worker Celery
+
+Dans un deuxième terminal, avec l'environnement virtuel activé :
+
+```bash
+celery -A streamint worker -l info
+```
+
+Le worker convertit les vidéos envoyées en HLS (1080p, 720p, 480p). Sans lui, une vidéo reste « en cours de conversion ».
+
 ---
 
 ## Arrêt de l'application
@@ -116,3 +127,46 @@ Une fois PostgreSQL prêt :
 python manage.py migrate
 python manage.py runserver
 ```
+
+---
+
+## Tests et formatage
+
+Les tests utilisent la base PostgreSQL lancée avec `docker compose up -d`.
+
+```bash
+python -m pytest -q
+```
+
+Avant chaque commit :
+
+```bash
+isort .
+black .
+```
+
+---
+
+## Roadmap
+
+### Ce qui marche
+
+- Inscription, connexion et déconnexion
+- Création d'une séance à partir d'une vidéo existante ou d'un nouvel upload
+- Code de séance pour inviter les participants
+- Rôles hôte et participant : seul l'hôte contrôle la lecture
+- Lecture, pause et déplacement synchronisés par WebSocket (Django Channels et Redis)
+- Conversion des vidéos en HLS par une tâche Celery
+- Message « en cours de conversion » et rechargement automatique de la salle
+- Bouton « Terminer la séance » pour l'hôte
+- Pages d'erreur 404 et 500 personnalisées
+- Base PostgreSQL
+
+### Ce qui reste à faire
+
+- Dockerfile et services web, worker et reverse proxy dans `docker-compose.yaml`
+- Administration Django pour tous les modèles
+- Compte administrateur par défaut `admin` / `projetinfo1A`
+- Intégration continue avec GitHub Actions
+- Graphe des modèles
+- Tests de la conversion vidéo et de la synchronisation
