@@ -162,14 +162,14 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TIMEZONE = "Europe/Paris"
 
 ASGI_APPLICATION = "streamint.asgi.application"
-
+REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379")
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
         "CONFIG": {
             "hosts": [
                 {
-                    "address": "redis://127.0.0.1:6379",
+                    "address": REDIS_URL,
                     "socket_timeout": None,
                 }
             ],
