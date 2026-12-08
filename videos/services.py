@@ -56,37 +56,27 @@ def execute_ffmpeg_command(command: list) -> None:
 
 
 def save_uploaded_video(file: File, owner: User) -> Video:
-    name = file.name
-    dir_path = get_original_dir()
-    ensure_directory_exists(dir_path)
-    file_path = get_original_path(name)
-    write_file_chunks(file_path, file)
-
-    new_video = Video(title=get_clean_name(name), status=Video.Status.UPLOADED)
-
-    new_video.owner = owner
-    new_video.save()
-    return new_video
+    video = Video.objects.create(owner=owner, title=get_clean_name(file.name))
+    file_name = f"{video.pk}_{file.name}"
+    ensure_directory_exists(get_original_dir())
+    write_file_chunks(get_original_path(file_name), file)
+    video.file = f"originals/{file_name}"
+    video.save()
+    return video
 
 
-def process_video_with_ffmpeg(video: Video, filename: str) -> str | None:
-    print("Processing video to multi-resolution HLS...")
-    name = filename
-    clean_name = get_clean_name(name)
-
-    original_file_path = get_original_path(name)
-    hls_dir = get_hls_dir()
-    video_hls_dir = get_hls_path(clean_name)
-
-    ensure_directory_exists(hls_dir)
-    ensure_directory_exists(video_hls_dir)
-
+def build_ffmpeg_command(original_file_path: str, video_hls_dir: str) -> list:
     audio_probe = subprocess.run(
         [
-            "ffprobe", "-v", "error",
-            "-select_streams", "a:0",
-            "-show_entries", "stream=index",
-            "-of", "csv=p=0",
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "a:0",
+            "-show_entries",
+            "stream=index",
+            "-of",
+            "csv=p=0",
             original_file_path,
         ],
         capture_output=True,
@@ -99,16 +89,19 @@ def process_video_with_ffmpeg(video: Video, filename: str) -> str | None:
 
     if not audio_probe.stdout.strip():
         audio_input = [
-            "-f", "lavfi",
-            "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=channel_layout=stereo:sample_rate=44100",
         ]
         audio_stream = "1:a:0"
 
     command = [
-         "ffmpeg",
+        "ffmpeg",
         "-nostdin",
         "-y",
-        "-i", original_file_path,
+        "-i",
+        original_file_path,
         *audio_input,
         "-filter_complex",
         "[0:v]fps=30,scale=1280:720:force_original_aspect_ratio=decrease:"
@@ -117,51 +110,89 @@ def process_video_with_ffmpeg(video: Video, filename: str) -> str | None:
         "force_divisible_by=2,pad=854:480:(ow-iw)/2:(oh-ih)/2[v2];"
         "[0:v]fps=30,scale=640:360:force_original_aspect_ratio=decrease:"
         "force_divisible_by=2,pad=640:360:(ow-iw)/2:(oh-ih)/2[v3]",
-        "-map", "[v1]",
-        "-map", "[v2]",
-        "-map", "[v3]",
-        "-map", audio_stream,
-        "-map", audio_stream,
-        "-map", audio_stream,
-        "-c:v", "libx264",
-        "-preset", "medium",
-        "-g", "60",
-        "-keyint_min", "60",
-        "-sc_threshold", "0",
-        "-b:v:0", "2M",
-        "-maxrate:v:0", "2.1M",
-        "-bufsize:v:0", "3M",
-        "-b:v:1", "800k",
-        "-maxrate:v:1", "850k",
-        "-bufsize:v:1", "1.2M",
-        "-b:v:2", "500k",
-        "-maxrate:v:2", "550k",
-        "-bufsize:v:2", "750k",
-        "-c:a", "aac",
-        "-b:a:0", "128k",
-        "-b:a:1", "128k",
-        "-b:a:2", "96k",
+        "-map",
+        "[v1]",
+        "-map",
+        "[v2]",
+        "-map",
+        "[v3]",
+        "-map",
+        audio_stream,
+        "-map",
+        audio_stream,
+        "-map",
+        audio_stream,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-g",
+        "60",
+        "-keyint_min",
+        "60",
+        "-sc_threshold",
+        "0",
+        "-b:v:0",
+        "2M",
+        "-maxrate:v:0",
+        "2.1M",
+        "-bufsize:v:0",
+        "3M",
+        "-b:v:1",
+        "800k",
+        "-maxrate:v:1",
+        "850k",
+        "-bufsize:v:1",
+        "1.2M",
+        "-b:v:2",
+        "500k",
+        "-maxrate:v:2",
+        "550k",
+        "-bufsize:v:2",
+        "750k",
+        "-c:a",
+        "aac",
+        "-b:a:0",
+        "128k",
+        "-b:a:1",
+        "128k",
+        "-b:a:2",
+        "96k",
         "-shortest",
-        "-f", "hls",
-        "-hls_time", "4",
-        "-hls_playlist_type", "vod",
-        "-hls_flags", "independent_segments",
-        "-hls_segment_type", "mpegts",
-        "-hls_segment_filename", os.path.join(video_hls_dir, "stream_%v_%d.ts"),
-        "-master_pl_name", "master.m3u8",
-        "-var_stream_map", "v:0,a:0 v:1,a:1 v:2,a:2",
+        "-f",
+        "hls",
+        "-hls_time",
+        "4",
+        "-hls_playlist_type",
+        "vod",
+        "-hls_flags",
+        "independent_segments",
+        "-hls_segment_type",
+        "mpegts",
+        "-hls_segment_filename",
+        os.path.join(video_hls_dir, "stream_%v_%d.ts"),
+        "-master_pl_name",
+        "master.m3u8",
+        "-var_stream_map",
+        "v:0,a:0 v:1,a:1 v:2,a:2",
         os.path.join(video_hls_dir, "stream_%v.m3u8"),
     ]
 
-    try:
-        video.status = Video.Status.PROCESSING
-        execute_ffmpeg_command(command)
-        print("\nVIDEO SUCCESSFULLY PROCESSED TO MULTI-RESOLUTION HLS\n")
-        video.status = Video.Status.READY
-        video.save()
-        return f"hls/{clean_name}/master.m3u8"
+    return command
 
-    except subprocess.CalledProcessError as e:
-        error_message = e.stderr if e.stderr else "Erreur inconnue"
-        print(f"Erreur lors de l'exécution de FFmpeg :\n{error_message}")
-        return None
+
+def process_video_with_ffmpeg(video: Video) -> None:
+    video.status = Video.Status.PROCESSING
+    video.save()
+
+    video_hls_dir = get_hls_path(str(video.pk))
+    ensure_directory_exists(video_hls_dir)
+
+    try:
+        command = build_ffmpeg_command(video.file.path, video_hls_dir)
+        execute_ffmpeg_command(command)
+        video.status = Video.Status.READY
+    except subprocess.CalledProcessError:
+        video.status = Video.Status.ERROR
+
+    video.save()

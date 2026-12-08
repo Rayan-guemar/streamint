@@ -1,17 +1,14 @@
-from django.conf import settings
 import json
 import time
 
 import redis.asyncio as aioredis
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
+from django.conf import settings
 
 from .models import StreamSession
 
-redis_client = aioredis.Redis.from_url(
-    settings.REDIS_URL,
-    decode_responses=True
-)
+redis_client = aioredis.Redis.from_url(settings.REDIS_URL, decode_responses=True)
 
 
 class RoomConsumer(AsyncWebsocketConsumer):
