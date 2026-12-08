@@ -2,13 +2,17 @@ import secrets
 import threading
 from typing import cast
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.files import File
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from videos.models import Video
-from videos.services import process_video_with_ffmpeg, save_uploaded_video
+from videos.services import save_uploaded_video
+from videos.tasks import task_process_video
 
 from .models import StreamSession
 from .services import create_session
@@ -44,10 +48,7 @@ def create_room(request):
 
         video = save_uploaded_video(video_file, user)
 
-        thread = threading.Thread(target=process_video_with_ffmpeg, args=(video, video_file.name))
-
-        thread.daemon = True
-        thread.start()
+        task_process_video.delay(video.pk, video_file.name)
 
         session = create_session(video=video, host=user)
         return redirect("detail", session.code)
@@ -59,6 +60,24 @@ def create_room(request):
 def detail(request, code):
 
     session = get_object_or_404(StreamSession, code=code)
+    if not session.is_active:
+        messages.info(request, "Cette séance est terminée.")
+        return redirect("render_landing")
     video = session.video
-    context = {"video": video, "session": session}
+    context = {
+        "video": video,
+        "session": session,
+        "is_host": session.host == request.user,
+    }
     return render(request, "rooms/room.html", context)
+
+
+@login_required
+@require_POST
+def close_room(request, code):
+    session = get_object_or_404(StreamSession, code=code, host=request.user)
+    session.is_active = False
+    session.ended_at = timezone.now()
+    session.save()
+    messages.success(request, "La séance est terminée.")
+    return redirect("render_landing")

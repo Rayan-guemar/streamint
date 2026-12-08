@@ -9,13 +9,12 @@ from django.http import HttpResponse
 from django.shortcuts import redirect, render
 
 from rooms.models import StreamSession
-from videos.models import Video
 from videos.services import (
     ensure_directory_exists,
     get_hls_dir,
-    process_video_with_ffmpeg,
     save_uploaded_video,
 )
+from videos.tasks import task_process_video
 
 
 # tmp
@@ -44,12 +43,10 @@ def handle_upload_view(request):
 
     if video_file:
 
-        video = save_uploaded_video(video_file)
+        video = save_uploaded_video(video_file, request.user)
 
-        thread = threading.Thread(target=process_video_with_ffmpeg, args=(video, video_file.name))
+        task_process_video.delay(video.pk, video_file.name)
 
-        thread.daemon = True
-        thread.start()
         return redirect("create_room")
 
     return redirect("render_landing")

@@ -3,6 +3,7 @@ const champCode = document.querySelector("#code");
 const message = document.querySelector("#message");
 
 const lecteur = document.querySelector("#lecteur");
+const estHote = !lecteur || lecteur.dataset.isHost !== "false";
 const boutonLecture = document.querySelector("#bouton-lecture");
 const boutonReculer = document.querySelector("#bouton-reculer");
 const boutonAvancer = document.querySelector("#bouton-avancer");
@@ -50,7 +51,7 @@ function actualiserTemps() {
 
   const duree = formaterTemps(lecteur.duration);
   tempsLecture.textContent = position + " / " + duree;
-  progression.disabled = false;
+  progression.disabled = !estHote;
   progression.max = lecteur.duration;
   progression.value = lecteur.currentTime;
 }
@@ -58,10 +59,10 @@ function actualiserTemps() {
 function actualiserDisponibilite() {
   const prete = videoEstPrete();
 
-  if (boutonLecture) boutonLecture.disabled = !prete;
-  if (boutonReculer) boutonReculer.disabled = !prete;
-  if (boutonAvancer) boutonAvancer.disabled = !prete;
-  if (progression) progression.disabled = !prete;
+  if (boutonLecture) boutonLecture.disabled = !prete || !estHote;
+  if (boutonReculer) boutonReculer.disabled = !prete || !estHote;
+  if (boutonAvancer) boutonAvancer.disabled = !prete || !estHote;
+  if (progression) progression.disabled = !prete || !estHote;
 
   if (etatVideo) {
     if (lecteur && lecteur.error !== null) {
@@ -148,34 +149,6 @@ if (formulaire && champCode) {
 }
 
 if (lecteur) {
-  if (boutonLecture) {
-    boutonLecture.addEventListener("click", function () {
-      if (!videoEstPrete()) return;
-      if (lecteur.paused) {
-        if (lecteur.ended) lecteur.currentTime = 0;
-        lecteur.play();
-      } else {
-        lecteur.pause();
-      }
-    });
-  }
-
-  if (boutonAvancer) {
-    boutonAvancer.addEventListener("click", function () {
-      if (!videoEstPrete()) return;
-      lecteur.currentTime = Math.min(lecteur.currentTime + 10, lecteur.duration);
-      actualiserTemps();
-    });
-  }
-
-  if (boutonReculer) {
-    boutonReculer.addEventListener("click", function () {
-      if (!videoEstPrete()) return;
-      lecteur.currentTime = Math.max(lecteur.currentTime - 10, 0);
-      actualiserTemps();
-    });
-  }
-
   if (progression) {
     progression.addEventListener("input", function () {
       if (!videoEstPrete()) return;
@@ -239,19 +212,3 @@ if (boutonQuitter) {
   });
 }
 
-
-if (formulaire && champCode) {
-
-  formulaire.addEventListener("submit", function (evenement) {
-
-    evenement.preventDefault();
-
-    const code = champCode.value.trim().toUpperCase();
-
-    if (code) {
-      window.location.href = "/rooms/" + code;
-    }
-
-  });
-
-}

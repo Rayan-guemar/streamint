@@ -7,6 +7,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <title>Stream’int</title>
+    {% if video.status == "Uploaded" or video.status == "Processing" %}
+    <meta http-equiv="refresh" content="5">
+    {% endif %}
 
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <script src="{% static 'js/script.js' %}" defer></script>
@@ -25,6 +28,7 @@
                 <div>
                     <p>Code de démonstration</p>
                     <strong id="code-affiche">{{session.code}}</strong>
+                    <p>Hôte : <strong>{{ session.host.username }}</strong>{% if is_host %} (vous){% endif %}</p>
                 </div>
 
                 <button id="bouton-copier" type="button">
@@ -49,8 +53,20 @@
                 Retour à l’accueil
             </button>
 
-            <video id="lecteur" preload="metadata" playsinline>
-                <source src="/media/hls/{{ video.title }}/master.m3u8" type="video/mp4">
+            {% if is_host %}
+            <form action="{% url 'close_room' session.code %}" method="POST">
+                {% csrf_token %}
+                <button class="bouton-secondaire" type="submit">Terminer la séance</button>
+            </form>
+            {% endif %}
+
+            {% if video.status == "Uploaded" or video.status == "Processing" %}
+            <p class="information">La vidéo est en cours de conversion. La page se recharge toute seule.</p>
+            {% elif video.status == "Error" %}
+            <p class="message-erreur">La conversion de la vidéo a échoué.</p>
+            {% endif %}
+
+            <video id="lecteur" preload="metadata" playsinline data-is-host="{{ is_host|yesno:'true,false' }}">
                 Ton navigateur ne prend pas en charge la vidéo.
             </video>
             <button id="bouton-plein-ecran" type="button">
@@ -93,21 +109,135 @@
 
     <script>
         document.addEventListener("DOMContentLoaded", function () {
-            const video = document.getElementById('lecteur');
-            const videoSrc = '/media/hls/{{ video.title }}/master.m3u8';
+            const code = "{{ session.code }}";
+            const isHost = "{{ is_host }}" === "True";
+            const lecteur = document.getElementById("lecteur");
+            const boutonLecture = document.getElementById("bouton-lecture");
+            const boutonReculer = document.getElementById("bouton-reculer");
+            const boutonAvancer = document.getElementById("bouton-avancer");
+            const videoSrc = "/media/hls/{{ video.title }}/master.m3u8";
+
+            const ws = new WebSocket(`ws://${location.host}/ws/rooms/${code}/`);
+            let seekDepuisWs = false;
+            let initialState = null;
+
+            function sendEvent(type, content = {}) {
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type, ...content }));
+                }
+            }
+
+            function lancerLecture() {
+                if (lecteur.readyState < 3) {
+                    lecteur.addEventListener("canplay", () => {
+                        if (lecteur.paused) lancerLecture();
+                    }, { once: true });
+                    return;
+                }
+                lecteur.play().catch((err) => {
+                    if (err.name === "NotAllowedError") {
+                        lecteur.muted = true;
+                        actualiserVolume();
+                        lecteur.play().catch(() => {
+                            etatVideo.textContent = "Lecture en cours — cliquez sur la vidéo pour lancer.";
+                        });
+                    }
+                });
+            }
+
+            function appliquerEtatInitial(state) {
+                seekDepuisWs = true;
+                lecteur.currentTime = state.time;
+                actualiserTemps();
+                if (state.is_playing && lecteur.paused) {
+                    lancerLecture();
+                } else if (!state.is_playing && !lecteur.paused) {
+                    lecteur.pause();
+                }
+            }
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.type === "initial_sync") {
+                    if (lecteur.readyState >= 1) {
+                        appliquerEtatInitial(data);
+                    } else {
+                        initialState = data;
+                    }
+                } else if (data.type === "play") {
+                    if (typeof data.time === "number" && Math.abs(lecteur.currentTime - data.time) > 0.5) {
+                        seekDepuisWs = true;
+                        lecteur.currentTime = data.time;
+                    }
+                    if (lecteur.paused) lancerLecture();
+                } else if (data.type === "pause") {
+                    if (!lecteur.paused) lecteur.pause();
+                    if (typeof data.time === "number" && Math.abs(lecteur.currentTime - data.time) > 0.5) {
+                        seekDepuisWs = true;
+                        lecteur.currentTime = data.time;
+                    }
+                } else if (data.type === "seek") {
+                    seekDepuisWs = true;
+                    lecteur.currentTime = data.time;
+                }
+            };
 
             if (Hls.isSupported()) {
                 const hls = new Hls();
                 hls.loadSource(videoSrc);
-                hls.attachMedia(video);
-                hls.on(Hls.Events.MANIFEST_PARSED, function () {
-                    if (typeof actualiserDisponibilite === "function") {
-                        actualiserDisponibilite();
+                hls.attachMedia(lecteur);
+                hls.on(Hls.Events.MANIFEST_PARSED, actualiserDisponibilite);
+            } else if (lecteur.canPlayType("application/vnd.apple.mpegurl")) {
+                lecteur.src = videoSrc;
+            }
+
+            lecteur.addEventListener("loadedmetadata", () => {
+                if (initialState) {
+                    appliquerEtatInitial(initialState);
+                    initialState = null;
+                }
+            });
+
+            if (!isHost) {
+                lecteur.addEventListener("click", () => {
+                    lecteur.muted = false;
+                    actualiserVolume();
+                    lecteur.play().then(() => {
+                        etatVideo.textContent = "Vidéo prête.";
+                        sendEvent("request_sync");
+                    }).catch(() => { });
+                });
+            }
+
+            if (isHost) {
+                boutonLecture.addEventListener("click", () => {
+                    if (!videoEstPrete()) return;
+                    if (lecteur.paused) {
+                        if (lecteur.ended) lecteur.currentTime = 0;
+                        lecteur.play();
+                        sendEvent("play", { time: lecteur.currentTime });
+                    } else {
+                        lecteur.pause();
+                        sendEvent("pause", { time: lecteur.currentTime });
                     }
                 });
-            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                // Pour Safari
-                video.src = videoSrc;
+
+                boutonAvancer.addEventListener("click", () => {
+                    if (!videoEstPrete()) return;
+                    lecteur.currentTime = Math.min(lecteur.currentTime + 10, lecteur.duration);
+                    actualiserTemps();
+                });
+
+                boutonReculer.addEventListener("click", () => {
+                    if (!videoEstPrete()) return;
+                    lecteur.currentTime = Math.max(lecteur.currentTime - 10, 0);
+                    actualiserTemps();
+                });
+
+                lecteur.addEventListener("seeked", () => {
+                    if (seekDepuisWs) { seekDepuisWs = false; return; }
+                    sendEvent("seek", { time: lecteur.currentTime });
+                });
             }
         });
     </script>
