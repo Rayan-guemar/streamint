@@ -11,9 +11,15 @@ from django.shortcuts import redirect, render
 from rooms.models import StreamSession
 from videos.tasks import task_process_video
 
+from videos.services import (
+    ensure_directory_exists,
+    get_hls_dir,
+    save_uploaded_video,
+)
 
 
-#tmp
+# tmp
+@login_required
 def get_all_video_folders() -> list[str]:
     hls_dir = get_hls_dir()
     ensure_directory_exists(hls_dir)
