@@ -6,3 +6,5 @@ python-dotenv==1.2.4
 celery[redis]==5.7.0
 channels[daphne]==4.2.0
 channels-redis==4.2.1
+black==26.10.1
+isort==9.0.2
