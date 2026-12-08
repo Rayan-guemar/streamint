@@ -7,6 +7,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <title>Stream’int</title>
+    {% if video.status == "Uploaded" or video.status == "Processing" %}
+    <meta http-equiv="refresh" content="5">
+    {% endif %}
 
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <script src="{% static 'js/script.js' %}" defer></script>
@@ -49,6 +52,19 @@
             <button id="bouton-quitter" type="button">
                 Retour à l’accueil
             </button>
+
+            {% if is_host %}
+            <form action="{% url 'close_room' session.code %}" method="POST">
+                {% csrf_token %}
+                <button class="bouton-secondaire" type="submit">Terminer la séance</button>
+            </form>
+            {% endif %}
+
+            {% if video.status == "Uploaded" or video.status == "Processing" %}
+            <p class="information">La vidéo est en cours de conversion. La page se recharge toute seule.</p>
+            {% elif video.status == "Error" %}
+            <p class="message-erreur">La conversion de la vidéo a échoué.</p>
+            {% endif %}
 
             <video id="lecteur" preload="metadata" playsinline data-is-host="{{ is_host|yesno:'true,false' }}">
                 Ton navigateur ne prend pas en charge la vidéo.

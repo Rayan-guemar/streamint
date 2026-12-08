@@ -1,7 +1,7 @@
 from celery import shared_task
+
 from videos.models import Video
 from videos.services import process_video_with_ffmpeg
-
 
 
 @shared_task(bind=True, max_retries=3)
