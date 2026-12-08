@@ -1,8 +1,10 @@
 import json
 import time
+
 import redis.asyncio as aioredis
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
+
 from .models import StreamSession
 
 redis_client = aioredis.Redis(host="127.0.0.1", port=6379, decode_responses=True)
@@ -25,11 +27,15 @@ class RoomConsumer(AsyncWebsocketConsumer):
         is_playing = state.get("is_playing", False)
         if is_playing and "updated_at" in state:
             current_time += time.time() - state["updated_at"]
-        await self.send(text_data=json.dumps({
-            "type": "initial_sync",
-            "time": current_time,
-            "is_playing": is_playing,
-        }))
+        await self.send(
+            text_data=json.dumps(
+                {
+                    "type": "initial_sync",
+                    "time": current_time,
+                    "is_playing": is_playing,
+                }
+            )
+        )
 
     async def connect(self):
         self.code = self.scope["url_route"]["kwargs"]["code"]
@@ -56,7 +62,7 @@ class RoomConsumer(AsyncWebsocketConsumer):
             if not self.is_host:
                 return
             raw_state = await redis_client.get(self.state_key)
-            
+
             if raw_state:
                 state = json.loads(raw_state)
             else:
@@ -79,10 +85,7 @@ class RoomConsumer(AsyncWebsocketConsumer):
             state["updated_at"] = time.time()
             await redis_client.set(self.state_key, json.dumps(state), ex=86400)
 
-        await self.channel_layer.group_send(
-            self.group_name,
-            {"type": "room.message", "data": data}
-        )
+        await self.channel_layer.group_send(self.group_name, {"type": "room.message", "data": data})
 
     async def room_message(self, event):
         await self.send(text_data=json.dumps(event["data"]))

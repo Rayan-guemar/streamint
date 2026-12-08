@@ -17,6 +17,10 @@
   <main>
     <h1>Stream’int</h1>
 
+    {% for message in messages %}
+    <p class="message-valide">{{ message }}</p>
+    {% endfor %}
+
     <section id="accueil">
       <div class="introduction">
         <p class="surtitre">VOTRE PROCHAINE SÉANCE</p>
