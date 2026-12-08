@@ -155,3 +155,9 @@ erDiagram
 
 - Liste des participants connectés en direct
 - Tests de la synchronisation par WebSocket
+
+## Roadmap et suivi du projet
+
+La planification du projet, la répartition des tâches et les
+différentes étapes de développement sont détaillées dans
+notre diagramme de Gantt :  https://docs.google.com/spreadsheets/d/16Tyl4d2gebljHgpSRGohi6xuB1QTRFIqEdyBKBk0VVs/edit?usp=sharing
