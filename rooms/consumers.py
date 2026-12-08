@@ -42,18 +42,39 @@ class RoomConsumer(AsyncWebsocketConsumer):
         self.code = self.scope["url_route"]["kwargs"]["code"]
         self.group_name = f"room_{self.code}"
         self.state_key = f"room_state:{self.code}"
+        self.participants_key = f"room_participants:{self.code}"
         self.is_host = await self._is_session_host()
 
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
+        await redis_client.sadd(self.participants_key, self.channel_name)
+        await self._notify_participants_changed()
         await self._send_current_state()
 
     async def disconnect(self, code):
         await self.channel_layer.group_discard(self.group_name, self.channel_name)
+        await redis_client.srem(self.participants_key, self.channel_name)
+        await self._notify_participants_changed()
+
+    async def _notify_participants_changed(self):
+        await self.channel_layer.group_send(
+            self.group_name,
+            {"type": "room.participants_changed"},
+        )
+
+    async def room_participants_changed(self, event):
+        count = await redis_client.scard(self.participants_key)
+        await self.send(text_data=json.dumps({
+            "type": "participant_count",
+            "count": count,
+        }))
 
     async def receive(self, text_data):
         data = json.loads(text_data)
         event_type = data.get("type")
+
+        if event_type == "participant_count":
+            return
 
         if event_type == "request_sync":
             await self._send_current_state()

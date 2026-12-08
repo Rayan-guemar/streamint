@@ -117,7 +117,7 @@
             const boutonAvancer = document.getElementById("bouton-avancer");
             const videoSrc = "/media/hls/{{ video.pk }}/master.m3u8";
 
-            const ws = new WebSocket(`ws://${location.host}/ws/rooms/${code}/`);
+            const ws = new WebSocket(`ws://${location.host}/ws/rooms/${code}`);
             let seekDepuisWs = false;
             let initialState = null;
 
@@ -158,6 +158,14 @@
 
             ws.onmessage = (event) => {
                 const data = JSON.parse(event.data);
+
+                if (data.type === "participant_count") {
+                    const compteur = document.getElementById("nombre-participants");
+                    const libelle = data.count === 1 ? "participant" : "participants";
+                    compteur.textContent = `${data.count} ${libelle}`;
+                    return;
+                }
+
                 if (data.type === "initial_sync") {
                     if (lecteur.readyState >= 1) {
                         appliquerEtatInitial(data);
