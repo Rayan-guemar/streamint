@@ -1,3 +1,4 @@
+from django.conf import settings
 import json
 import time
 
@@ -7,7 +8,10 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 
 from .models import StreamSession
 
-redis_client = aioredis.Redis(host="127.0.0.1", port=6379, decode_responses=True)
+redis_client = aioredis.Redis.from_url(
+    settings.REDIS_URL,
+    decode_responses=True
+)
 
 
 class RoomConsumer(AsyncWebsocketConsumer):
