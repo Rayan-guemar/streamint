@@ -1,11 +1,8 @@
-import secrets
-import threading
 from typing import cast
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.files import File
-from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -18,7 +15,6 @@ from .models import StreamSession
 from .services import create_session
 
 
-# Create your views here.
 @login_required
 def render_landing(request):
     user = request.user
@@ -28,16 +24,14 @@ def render_landing(request):
 
 
 @login_required
+@require_POST
 def create_room(request):
-    if request.method != "POST":
-        return HttpResponse("Méthode non autorisée.", status=405)
-
     user = request.user
 
     pk_video = request.POST.get("pk_video")
 
     if pk_video:
-        video = get_object_or_404(Video, pk=pk_video)
+        video = get_object_or_404(Video, pk=pk_video, owner=user)
 
         session = create_session(video=video, host=user)
         return redirect("detail", session.code)
@@ -48,18 +42,19 @@ def create_room(request):
 
         video = save_uploaded_video(video_file, user)
 
-        task_process_video.delay(video.pk, video_file.name)
+        task_process_video.delay(video.pk)
 
         session = create_session(video=video, host=user)
         return redirect("detail", session.code)
 
-    return HttpResponse("Bad request", status=400)
+    messages.error(request, "Choisis une vidéo ou envoie un fichier.")
+    return redirect("render_landing")
 
 
 @login_required
 def detail(request, code):
 
-    session = get_object_or_404(StreamSession, code=code)
+    session = get_object_or_404(StreamSession.objects.select_related("video", "host"), code=code)
     if not session.is_active:
         messages.info(request, "Cette séance est terminée.")
         return redirect("render_landing")

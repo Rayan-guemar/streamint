@@ -115,7 +115,7 @@
             const boutonLecture = document.getElementById("bouton-lecture");
             const boutonReculer = document.getElementById("bouton-reculer");
             const boutonAvancer = document.getElementById("bouton-avancer");
-            const videoSrc = "/media/hls/{{ video.title }}/master.m3u8";
+            const videoSrc = "/media/hls/{{ video.pk }}/master.m3u8";
 
             const ws = new WebSocket(`ws://${location.host}/ws/rooms/${code}/`);
             let seekDepuisWs = false;

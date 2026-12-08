@@ -1,21 +1,15 @@
 # Stream'Int
 
-## Prérequis
-
-- **Python 3.12 ou supérieur** (testé avec Python 3.13.5)
-- **Git**
-- **Docker**
-- **Docker Compose**
-- **FFmpeg** (conversion des vidéos)
-
----
+Stream'Int permet de regarder une vidéo à plusieurs, en même temps. L'hôte crée une séance, partage son code, et la lecture, la pause et les déplacements sont synchronisés chez tous les participants.
 
 ## Prérequis
 
 - [Git](https://git-scm.com/)
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) ou Docker avec Docker Compose
 
-## Installation et lancement
+---
+
+## Lancement avec Docker
 
 ### 1. Récupérer le projet
 
@@ -30,52 +24,34 @@ cd streamint
 cp .env.example .env
 ```
 
-Renseigner un mot de passe dans la variable `DB_PASSWORD` du fichier `.env` avant le premier lancement.
+Renseigner `DB_PASSWORD` et `SECRET_KEY` dans le fichier `.env` avant le premier lancement.
 
 ### 3. Démarrer l'application
-
-S'assurer que Docker est démarré, puis exécuter :
 
 ```bash
 docker compose up --build -d
 ```
 
-Les quatre services (Django, PostgreSQL, Redis et Celery) démarrent et les migrations Django sont appliquées automatiquement.
+Cinq services démarrent :
 
-```bash
-python manage.py migrate
-```
+| Service | Rôle |
+| --- | --- |
+| `caddy` | reverse proxy, sert les fichiers statiques et les vidéos |
+| `django` | application Django lancée avec Daphne |
+| `celery` | worker qui convertit les vidéos avec FFmpeg |
+| `postgres` | base de données |
+| `redis` | messages entre Django, Celery et les WebSockets |
 
-Cette commande crée les tables nécessaires au fonctionnement de l'application dans la base PostgreSQL.
-
-### 6. Créer un compte administrateur (facultatif)
-
-```bash
-python manage.py createsuperuser
-```
-
-### 7. Lancer le serveur Django
-
-```bash
-python manage.py runserver
-```
+Les migrations et `collectstatic` sont lancés automatiquement au démarrage.
 
 - Application : http://127.0.0.1:8000/
 - Administration : http://127.0.0.1:8000/admin/
 
-### 8. Lancer le worker Celery
+### Compte par défaut
 
-Dans un deuxième terminal, avec l'environnement virtuel activé :
+Toute nouvelle base contient le compte administrateur `admin` / `projetinfo1A`.
 
-```bash
-celery -A streamint worker -l info
-```
-
-Le worker convertit les vidéos envoyées en HLS (1080p, 720p, 480p). Sans lui, une vidéo reste « en cours de conversion ».
-
----
-
-## Arrêt de l'application
+### Arrêt
 
 ```bash
 docker compose down
@@ -83,24 +59,33 @@ docker compose down
 
 Les données et les vidéos sont conservées dans les volumes Docker. Ne pas utiliser l'option `-v` pour les conserver.
 
-## Redémarrage de l'application
+---
+
+## Développement en local
+
+Prérequis en plus : Python 3.13 et FFmpeg.
 
 ```bash
-docker compose up -d
-```
-
-Une fois PostgreSQL prêt :
-
-```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+docker compose up -d postgres redis
 python manage.py migrate
 python manage.py runserver
+```
+
+Dans un deuxième terminal, lancer le worker Celery :
+
+```bash
+source .venv/bin/activate
+celery -A streamint worker -l info
 ```
 
 ---
 
 ## Tests et formatage
 
-Les tests utilisent la base PostgreSQL lancée avec `docker compose up -d`.
+Les tests utilisent la base PostgreSQL lancée avec `docker compose up -d postgres`.
 
 ```bash
 python -m pytest -q
@@ -111,6 +96,40 @@ Avant chaque commit :
 ```bash
 isort .
 black .
+```
+
+La CI GitHub Actions vérifie le formatage, `manage.py check`, les migrations manquantes, les tests et la construction de l'image Docker.
+
+---
+
+## Modèles
+
+```mermaid
+erDiagram
+    User ||--o{ Video : possede
+    User ||--o{ StreamSession : anime
+    User ||--o{ StreamParticipant : rejoint
+    Video ||--o{ StreamSession : diffusee
+    StreamSession ||--o{ StreamParticipant : contient
+    Video {
+        string title
+        file file
+        string status
+        datetime created_at
+    }
+    StreamSession {
+        string code
+        string link
+        bool is_active
+        bool is_playing
+        datetime created_at
+        datetime ended_at
+    }
+    StreamParticipant {
+        string role
+        datetime joined_at
+        datetime left_at
+    }
 ```
 
 ---
@@ -124,17 +143,15 @@ black .
 - Code de séance pour inviter les participants
 - Rôles hôte et participant : seul l'hôte contrôle la lecture
 - Lecture, pause et déplacement synchronisés par WebSocket (Django Channels et Redis)
-- Conversion des vidéos en HLS par une tâche Celery
+- Conversion des vidéos en HLS 720p, 480p et 360p par une tâche Celery
 - Message « en cours de conversion » et rechargement automatique de la salle
 - Bouton « Terminer la séance » pour l'hôte
 - Pages d'erreur 404 et 500 personnalisées
-- Base PostgreSQL
+- Administration Django pour tous les modèles
+- Docker : Caddy, Django, Celery, PostgreSQL et Redis
+- Intégration continue avec GitHub Actions
 
 ### Ce qui reste à faire
 
-- Dockerfile et services web, worker et reverse proxy dans `docker-compose.yaml`
-- Administration Django pour tous les modèles
-- Compte administrateur par défaut `admin` / `projetinfo1A`
-- Intégration continue avec GitHub Actions
-- Graphe des modèles
-- Tests de la conversion vidéo et de la synchronisation
+- Liste des participants connectés en direct
+- Tests de la synchronisation par WebSocket

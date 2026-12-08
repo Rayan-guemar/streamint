@@ -140,7 +140,7 @@ if (formulaire && champCode) {
       return;
     }
 
-    window.location.href = `/rooms/${code}/`;
+    window.location.href = `/rooms/${code}`;
   });
 
   champCode.addEventListener("input", function () {

@@ -100,3 +100,16 @@ def test_seance_terminee_renvoie_a_l_accueil(client, invite, seance):
     client.force_login(invite)
     reponse = client.get(f"/rooms/{seance.code}", follow=True)
     assert "Cette séance est terminée." in reponse.content.decode()
+
+
+def test_pas_la_video_d_un_autre(client, invite, video):
+    client.force_login(invite)
+    reponse = client.post("/rooms/create", {"pk_video": video.pk})
+    assert reponse.status_code == 404
+    assert StreamSession.objects.count() == 0
+
+
+def test_salle_sans_requetes_en_trop(client, invite, seance, django_assert_max_num_queries):
+    client.force_login(invite)
+    with django_assert_max_num_queries(4):
+        client.get(f"/rooms/{seance.code}")
