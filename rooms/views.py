@@ -64,6 +64,7 @@ def detail(request, code):
     video = session.video 
     context = {
         'video': video,
-        'session': session
+        'session': session,
+        'is_host': session.host == request.user,
     }
     return render(request, 'rooms/room.html', context)
