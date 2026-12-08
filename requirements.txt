@@ -4,3 +4,5 @@ sqlparse==0.6.0
 psycopg[binary]==3.3.9
 python-dotenv==1.2.4
 celery[redis]==5.7.0
+channels[daphne]==4.2.0
+channels-redis==4.2.1
